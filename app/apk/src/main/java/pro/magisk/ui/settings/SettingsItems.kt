@@ -87,6 +87,12 @@ object AppManager : BaseSettingsItem.Blank() {
     override val description = CoreR.string.app_manager_summary.asText()
 }
 
+object LatestRelease : BaseSettingsItem.Blank() {
+    override val icon = R.drawable.ic_update_md2
+    override val title = CoreR.string.latest_release_title.asText()
+    override val description = CoreR.string.latest_release_summary.asText()
+}
+
 object RandNameToggle : BaseSettingsItem.Toggle() {
     override val title = CoreR.string.settings_random_name_title.asText()
     override val description = CoreR.string.settings_random_name_description.asText()

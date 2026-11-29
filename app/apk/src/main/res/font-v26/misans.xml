@@ -1,67 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <font-family xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- MiSans VF covers both the Latin and CJK glyph sets. Static Latin
-         weights are used below API 26 where variable-font weights are not
-         supported. -->
+    <!-- Use the static MiSans weights on every API level. The former 20 MB
+         variable CJK font could not be loaded on devices with a small heap and
+         crashed the app with an OutOfMemoryError while inflating the home
+         screen, so the compact static Latin faces are used instead. Missing
+         CJK glyphs fall back to the system font. -->
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_thin"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 100"
         android:fontWeight="100" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_extralight"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 200"
         android:fontWeight="200" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_light"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 250"
         android:fontWeight="300" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_normal"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 305"
         android:fontWeight="350" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_regular"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 330"
         android:fontWeight="400" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_medium"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 380"
         android:fontWeight="500" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_demibold"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 450"
         android:fontWeight="600" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_semibold"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 520"
         android:fontWeight="650" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_bold"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 630"
         android:fontWeight="700" />
 
     <font
-        android:font="@font/misans_vf"
+        android:font="@font/misans_heavy"
         android:fontStyle="normal"
-        android:fontVariationSettings="'wght' 700"
         android:fontWeight="800" />
 
 </font-family>

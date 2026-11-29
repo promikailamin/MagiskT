@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import pro.magisk.core.BuildConfig
 import timber.log.Timber
@@ -30,17 +31,22 @@ import java.util.concurrent.TimeUnit
 data class UpdateInfo(
     val channel: String,
     val tag: String,
+    val title: String,
     val commit: String,
+    val buildTime: String,
     val apkName: String,
     val apkUrl: String,
     val releaseUrl: String,
     val shortDescription: String,
-    val longDescription: String
+    val longDescription: String,
+    val updateAvailable: Boolean,
+    val canInstall: Boolean
 )
 
 /** Parsed release notes, supporting both the JSON format and legacy Markdown bodies. */
 private data class ReleaseNotes(
     val commit: String,
+    val buildTime: String,
     val shortDescription: String,
     val longDescription: String
 )
@@ -125,6 +131,7 @@ object AppUpdater {
             if (short.isNotEmpty() || long.isNotEmpty()) {
                 return ReleaseNotes(
                     commit = json.firstString("commit", "sha").ifBlank { parseCommit(trimmed) },
+                    buildTime = json.firstString("buildTime", "build_time", "published_at"),
                     shortDescription = short,
                     longDescription = long.ifBlank { short }
                 )
@@ -134,6 +141,7 @@ object AppUpdater {
         val description = parseDescription(notes)
         return ReleaseNotes(
             commit = parseCommit(notes),
+            buildTime = "",
             shortDescription = summarize(description),
             longDescription = description
         )
@@ -159,60 +167,116 @@ object AppUpdater {
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    /**
-     * Fetches the release for the installed channel and returns it only when
-     * its commit differs from the running APK's commit.
-     */
-    suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
-        if (!isNetworkAvailable(context)) return@withContext null
+    /** Last release that was fetched successfully, used when the network is down. */
+    @Volatile
+    private var cachedRelease: UpdateInfo? = null
 
+    /** The most recent successfully fetched release, if any. */
+    fun cachedRelease(): UpdateInfo? = cachedRelease
+
+    private fun isInstalledCommit(commit: String): Boolean {
+        val current = BuildConfig.BUILD_COMMIT.trim().lowercase()
+        if (current.isEmpty() || current == "local") return false
+        val target = commit.trim().lowercase()
+        // Builds embed the short hash; accept either a short or full release hash.
+        return current == target || target.startsWith(current) || current.startsWith(target)
+    }
+
+    private fun requestJson(url: String): String? = try {
         val request = Request.Builder()
-            .url("https://api.github.com/repos/$REPO/releases/tags/$releaseTag")
+            .url(url)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", USER_AGENT)
             .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Timber.d("release request: HTTP %d for %s", response.code, url)
+                null
+            } else {
+                response.body.string()
+            }
+        }
+    } catch (e: Exception) {
+        Timber.w(e, "release request failed for %s", url)
+        null
+    }
+
+    /**
+     * Finds the rolling release JSON for this channel. The direct tag endpoint is
+     * tried first; when the tag is gone or temporarily unavailable, the release
+     * list is searched as a fallback so a missing tag never breaks the app.
+     */
+    private fun fetchReleaseJson(): JSONObject? {
+        val direct = requestJson("https://api.github.com/repos/$REPO/releases/tags/$releaseTag")
+        if (direct != null) {
+            runCatching { JSONObject(direct) }.getOrNull()?.let { return it }
+        }
+
+        val list = requestJson("https://api.github.com/repos/$REPO/releases?per_page=50")
+            ?: return null
+        val releases = runCatching { JSONArray(list) }.getOrNull() ?: return null
+        for (i in 0 until releases.length()) {
+            val release = releases.optJSONObject(i) ?: continue
+            if (release.optString("tag_name") == releaseTag) return release
+        }
+        Timber.w("release %s was not found in the release list", releaseTag)
+        return null
+    }
+
+    /**
+     * Fetches the newest release for the installed channel. Returns `null` only
+     * when no release could be reached at all; a release without a matching APK
+     * is still returned so its notes can be read, but it is not installable.
+     */
+    suspend fun fetchRelease(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        if (!isNetworkAvailable(context)) {
+            Timber.d("update check skipped: no network")
+            return@withContext cachedRelease
+        }
 
         try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Timber.d("update check: HTTP %d for %s", response.code, releaseTag)
-                    return@withContext null
-                }
-                val json = JSONObject(response.body.string())
-                val notes = parseReleaseNotes(json.optString("body"))
-                val commit = notes.commit
-                if (commit.isBlank()) return@withContext null
-
-                val current = BuildConfig.BUILD_COMMIT.trim().lowercase()
-                // A local build is never identical to a published release, so it
-                // is allowed to update. CI builds compare their short commit hash.
-                if (current != "local" && current.isNotEmpty() && current == commit) {
-                    return@withContext null
-                }
-
-                val apkName = if (isDebugBuild) "app-debug.apk" else "app-release.apk"
-                val apkUrl = findAssetUrl(json, apkName)
-                if (apkUrl.isBlank()) {
-                    Timber.w("update check: %s missing from %s", apkName, releaseTag)
-                    return@withContext null
-                }
-
-                UpdateInfo(
-                    channel = channel,
-                    tag = releaseTag,
-                    commit = commit,
-                    apkName = apkName,
-                    apkUrl = apkUrl,
-                    releaseUrl = json.optString("html_url"),
-                    shortDescription = notes.shortDescription,
-                    longDescription = notes.longDescription
-                )
+            val json = fetchReleaseJson() ?: return@withContext cachedRelease
+            val notes = parseReleaseNotes(json.optString("body"))
+            val commit = notes.commit
+            if (commit.isBlank()) {
+                Timber.w("release %s has no commit metadata", releaseTag)
+                return@withContext cachedRelease
             }
+
+            val apkName = if (isDebugBuild) "app-debug.apk" else "app-release.apk"
+            val apkUrl = findAssetUrl(json, apkName)
+            if (apkUrl.isBlank()) {
+                Timber.w("update check: %s missing from %s", apkName, releaseTag)
+            }
+
+            val info = UpdateInfo(
+                channel = channel,
+                tag = releaseTag,
+                title = json.optString("name").ifBlank { "MagiskT $releaseTag" },
+                commit = commit,
+                buildTime = notes.buildTime.ifBlank { json.optString("published_at") },
+                apkName = apkName,
+                apkUrl = apkUrl,
+                releaseUrl = json.optString("html_url"),
+                shortDescription = notes.shortDescription,
+                longDescription = notes.longDescription,
+                updateAvailable = !isInstalledCommit(commit),
+                canInstall = apkUrl.isNotBlank()
+            )
+            cachedRelease = info
+            info
         } catch (e: Exception) {
             Timber.w(e, "update check failed")
-            null
+            cachedRelease
         }
     }
+
+    /**
+     * Fetches the release for the installed channel and returns it only when a
+     * newer installable build is available.
+     */
+    suspend fun checkForUpdate(context: Context): UpdateInfo? =
+        fetchRelease(context)?.takeIf { it.updateAvailable && it.canInstall }
 
     /** Whether the update can be installed through `pm install` without user interaction. */
     suspend fun canInstallSilently(): Boolean = withContext(Dispatchers.IO) { hasRoot() }

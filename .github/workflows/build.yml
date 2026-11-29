@@ -151,7 +151,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@v6
@@ -214,39 +214,77 @@ jobs:
           python3 - <<'PY'
           import json
           import re
+          from collections import OrderedDict
 
           changes = [line.strip() for line in open("changes.txt", encoding="utf-8") if line.strip()]
+          prefix = re.compile(
+              r"^(feat|fix|perf|refactor|revert|docs|chore|build|ci|test)"
+              r"(\(([^)]*)\))?:\s*",
+              re.IGNORECASE,
+          )
 
-          bullets = []
-          for line in changes[:8]:
+          groups = OrderedDict((
+              ("Features", []),
+              ("Fixes", []),
+              ("Performance and reliability", []),
+              ("Other changes", []),
+          ))
+          details = []
+          first_subject = ""
+
+          for line in changes[:60]:
               text = re.sub(r"\s+\([0-9a-f]{7,40}\)$", "", line)
               text = re.sub(r"^-\s*", "", text).strip()
-              if text:
-                  bullets.append(f"- {text}")
-          if not bullets:
-              bullets = ["- Maintenance and stability improvements."]
+              if not text:
+                  continue
+              match = prefix.match(text)
+              kind = match.group(1).lower() if match else ""
+              scope = (match.group(3) or "").strip() if match else ""
+              raw_subject = prefix.sub("", text).strip() or text
+              subject = f"**{scope}**: {raw_subject}" if scope else raw_subject
+              if kind == "feat":
+                  bucket = "Features"
+              elif kind in ("fix", "revert"):
+                  bucket = "Fixes"
+              elif kind in ("perf", "refactor", "build", "ci"):
+                  bucket = "Performance and reliability"
+              else:
+                  bucket = "Other changes"
+              groups[bucket].append(subject)
+              details.append(f"- {text}")
+              if not first_subject and kind in ("feat", "fix", "perf", "refactor"):
+                  first_subject = raw_subject
 
-          short = bullets[0][2:]
-          short = re.sub(
-              r"^(feat|fix|perf|refactor|docs|chore|build|ci|test)(\([^)]*\))?:\s*",
-              "", short, flags=re.IGNORECASE,
-          )
+          if not details:
+              details = ["- Maintenance and stability improvements."]
+
+          short = first_subject or details[0][2:]
+          short = re.sub(r"\*\*", "", short)
+          short = re.sub(r"^[a-z]", lambda m: m.group(0).upper(), short)
           if len(short) > 240:
               short = short[:237].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
 
-          long = "## What's changed\n\n" + "\n".join(bullets)
+          sections = ["## Summary", short.rstrip(".") + "."]
+          for title, items in groups.items():
+              if not items:
+                  continue
+              sections.append(f"## {title}")
+              sections.append("\n".join(f"- {item}" for item in items))
+          sections.append("## Technical details")
+          sections.append("Every commit included in this build:")
+          sections.append("\n".join(details))
+          long = "\n\n".join(sections)
 
-          with open("release-notes.json", "w", encoding="utf-8") as f:
-              json.dump(
-                  {"shortDescription": short, "longDescription": long},
-                  f, ensure_ascii=False, indent=2,
-              )
+          data = {"shortDescription": short, "longDescription": long}
+          for path in ("release-notes.json", "fallback-notes.json"):
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(data, f, ensure_ascii=False, indent=2)
           PY
 
       - name: Generate AI description with Ollama
         continue-on-error: true
         env:
-          RELEASE_NOTES_MODEL: qwen2.5:3b
+          RELEASE_NOTES_MODEL: qwen2.5:7b
         run: |
           set -euo pipefail
 
@@ -265,25 +303,43 @@ jobs:
               cat <<'PROMPT'
           You are the release-notes writer for MagiskT, a Magisk fork for Android.
           Write release notes that read like a careful human developer wrote them.
-          The notes are consumed by the in-app update card and by the GitHub release.
+          The notes are consumed by the in-app release-notes screen and by the
+          GitHub release. The app renders them with Markwon, so Markdown headings,
+          lists, bold text, block quotes, horizontal rules, inline code and fenced
+          code blocks are supported.
 
           Return a single JSON object with exactly two string keys:
           - "shortDescription": one polished sentence in sentence case, at most
             240 characters, shown by default in the compact in-app update card.
             Do not copy a commit subject verbatim. Example:
             "This update brings MiSans typography and clearer release notes."
-          - "longDescription": detailed Markdown release notes, 120-300 words
-            (hard limit: 300 words), with a short intro and at most six grouped
-            bullet points. This is shown after the user expands the update card.
+          - "longDescription": complete Markdown release notes, 350-900 words
+            (hard limit: 1200 words). It is shown on a dedicated reading screen,
+            so use a clear structure and rich Markdown.
+
+          Required structure for longDescription:
+          ## Summary
+          A short paragraph explaining the purpose and impact of this build.
+          ## Highlights
+          Three to six user-facing bullets covering the most important changes.
+          ## What changed
+          Group the remaining work under short subheadings such as Features,
+          Fixes and reliability, Performance, UI and experience, Build and tooling.
+          ## Technical details
+          Explain the implementation-level changes: affected areas, behaviour
+          changes, migrations, compatibility notes and commands users may need.
+          Group related commits instead of copying commit subjects verbatim.
+          ## Upgrade notes
+          Only include this section when users must do something after updating.
 
           Rules:
-          - Group related commits into user-facing points; do not list every commit.
-          - Mention important features, fixes, performance and UI changes.
+          - Cover every meaningful commit, but group duplicates and related work.
+          - Explain what changed and why it matters, not just what was edited.
+          - Mention technical changes, module/area names, compatibility notes and
+            any user-visible trade-offs supported by the commit log.
+          - Use inline code for identifiers, flags and commands when helpful.
           - Never invent changes that are not supported by the commit log.
-          - Never include file names, paths, code blocks, "Files touched", diffstat,
-            or implementation-level lists.
-          - Write for users, not for developers reading the diff.
-          - Keep the response compact; stop once the two fields are complete.
+          - Do not include raw commit hashes, file paths, diffstat, or "Files touched".
           - Do not include build metadata such as channel, branch, commit hash or timestamps.
           - Do not add a title, preamble, or sign-off.
           - Never mention AI, language models, automation, generated notes, or these instructions.
@@ -296,7 +352,7 @@ jobs:
               echo
               echo "Commit subjects (raw material only; rewrite them for users):"
               echo
-              head -40 changes.txt
+              head -80 changes.txt
               if [ -s previous-release.md ]; then
                   echo
                   echo "Previous release note for style reference only:"
@@ -386,9 +442,11 @@ jobs:
                   "stream": False,
                   "format": "json",
                   "options": {
-                      "temperature": 0.35,
-                      "num_predict": 2048,
-                      "num_ctx": 8192,
+                      "temperature": 0.3,
+                      "top_p": 0.9,
+                      "repeat_penalty": 1.05,
+                      "num_predict": 4096,
+                      "num_ctx": 16384,
                   },
               }).encode("utf-8")
               request = urllib.request.Request(
@@ -407,20 +465,42 @@ jobs:
               long = clean(str(data.get("longDescription", "")))
               if not short or not long:
                   raise ValueError("model returned an empty description")
+              if "## " not in long:
+                  raise ValueError("model returned notes without Markdown headings")
+              if len(long.split()) < 120:
+                  raise ValueError("model notes are too short")
+              if short.lower() == long.lower():
+                  raise ValueError("model returned the same short and long description")
               if len(short) > 240:
                   short = short[:237].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
-              if len(long) > 3500:
-                  long = long[:3500].rsplit("\n", 1)[0].rstrip()
+              if len(long) > 12000:
+                  long = long[:12000].rsplit("\n", 1)[0].rstrip()
               if long and long[-1] not in ".!?`)]":
                   cut = max(long.rfind(". "), long.rfind("\n"))
                   if cut > 400:
                       long = long[:cut + 1].rstrip()
+
+              # Keep the generated technical details, but fall back to the commit
+              # list if the model omitted that section.
+              if "technical details" not in long.lower():
+                  try:
+                      with open("fallback-notes.json", encoding="utf-8") as f:
+                          fallback_long = str(json.load(f).get("longDescription", ""))
+                      marker = "## Technical details"
+                      if marker in fallback_long:
+                          long = long.rstrip() + "\n\n" + fallback_long[fallback_long.index(marker):]
+                  except Exception:
+                      pass
+
               with open("release-notes.json", "w", encoding="utf-8") as f:
                   json.dump(
                       {"shortDescription": short, "longDescription": long},
                       f, ensure_ascii=False, indent=2,
                   )
-              print("AI release notes accepted.")
+              print(
+                  "AI release notes accepted "
+                  f"({len(long.split())} words, {long.count('## ')} sections)."
+              )
           except Exception as exc:
               print(f"AI release notes unavailable ({exc}); keeping fallback.")
           PY
@@ -433,8 +513,13 @@ jobs:
 
           fallback = {
               "shortDescription": "Maintenance and stability improvements.",
-              "longDescription": "## What's changed\n\n- Maintenance and stability improvements.\n\nSee the commit history for details.",
+              "longDescription": "## Summary\n\nMaintenance and stability improvements.\n\n## Technical details\n\nSee the commit history for details.",
           }
+          try:
+              with open("fallback-notes.json", encoding="utf-8") as f:
+                  fallback = json.load(f)
+          except Exception:
+              pass
           path = "release-notes.json"
           try:
               with open(path, encoding="utf-8") as f:

@@ -25,6 +25,14 @@
             app:popEnterAnim="@anim/fragment_enter_pop"
             app:popExitAnim="@anim/fragment_exit_pop" />
 
+        <action
+            android:id="@+id/action_homeFragment_to_releaseNotesFragment"
+            app:destination="@id/releaseNotesFragment"
+            app:enterAnim="@anim/fragment_enter"
+            app:exitAnim="@anim/fragment_exit"
+            app:popEnterAnim="@anim/fragment_enter_pop"
+            app:popExitAnim="@anim/fragment_exit_pop" />
+
     </fragment>
 
     <fragment
@@ -108,6 +116,14 @@
             app:popEnterAnim="@anim/fragment_enter_pop"
             app:popExitAnim="@anim/fragment_exit_pop" />
 
+        <action
+            android:id="@+id/action_settingsFragment_to_releaseNotesFragment"
+            app:destination="@id/releaseNotesFragment"
+            app:enterAnim="@anim/fragment_enter"
+            app:exitAnim="@anim/fragment_exit"
+            app:popEnterAnim="@anim/fragment_enter_pop"
+            app:popExitAnim="@anim/fragment_exit_pop" />
+
     </fragment>
 
     <fragment
@@ -121,6 +137,12 @@
         android:name="pro.magisk.ui.theme.ThemeFragment"
         android:label="ThemeFragment"
         tools:layout="@layout/fragment_theme_md2" />
+
+    <fragment
+        android:id="@+id/releaseNotesFragment"
+        android:name="pro.magisk.ui.release.ReleaseNotesFragment"
+        android:label="ReleaseNotesFragment"
+        tools:layout="@layout/fragment_release_notes_md2" />
 
     <action
         android:id="@+id/action_homeFragment"

@@ -7,16 +7,12 @@
  */
 package pro.magisk.ui.home
 
-import android.Manifest.permission.REQUEST_INSTALL_PACKAGES
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.databinding.Bindable
-import androidx.lifecycle.viewModelScope
 import pro.magisk.BR
 import pro.magisk.R
 import pro.magisk.arch.ActivityExecutor
@@ -31,17 +27,12 @@ import pro.magisk.core.Info
 import pro.magisk.core.ktx.await
 import pro.magisk.core.ktx.toast
 import pro.magisk.core.update.AppUpdater
-import pro.magisk.core.update.InstallResult
-import pro.magisk.core.update.UpdateInfo
 import pro.magisk.core.utils.asText
 import pro.magisk.databinding.bindExtra
 import pro.magisk.databinding.set
 import pro.magisk.dialog.EnvFixDialog
 import pro.magisk.dialog.UninstallDialog
-import pro.magisk.events.SnackbarEvent
 import com.topjohnwu.superuser.Shell
-import kotlinx.coroutines.launch
-import timber.log.Timber
 import pro.magisk.core.R as CoreR
 
 /** ViewModel for the home tab — Magisk version/status and actions. */
@@ -65,30 +56,12 @@ class HomeViewModel : AsyncLoadViewModel() {
         private set(value) = set(value, field, { field = it }, BR.updateAvailable)
 
     @get:Bindable
-    var updating = false
-        private set(value) = set(value, field, { field = it }, BR.updating)
-
-    @get:Bindable
-    var updateProgress = 0
-        private set(value) = set(value, field, { field = it }, BR.updateProgress)
-
-    @get:Bindable
     var updateStatus = ""
         private set(value) = set(value, field, { field = it }, BR.updateStatus)
 
     @get:Bindable
     var updateShortDescription = ""
         private set(value) = set(value, field, { field = it }, BR.updateShortDescription)
-
-    @get:Bindable
-    var updateLongDescription = ""
-        private set(value) = set(value, field, { field = it }, BR.updateLongDescription)
-
-    @get:Bindable
-    var updateExpanded = false
-        private set(value) = set(value, field, { field = it }, BR.updateExpanded)
-
-    private var pendingUpdate: UpdateInfo? = null
 
     val magiskState
         get() = when {
@@ -136,9 +109,7 @@ class HomeViewModel : AsyncLoadViewModel() {
 
     /** Checks the rolling release matching this APK's channel. */
     private suspend fun checkForUpdates() {
-        if (updating) return
         val info = AppUpdater.checkForUpdate(AppContext) ?: return
-        pendingUpdate = info
         val channel = AppContext.getString(
             if (info.channel == AppUpdater.CHANNEL_TEST)
                 CoreR.string.update_channel_test
@@ -152,81 +123,12 @@ class HomeViewModel : AsyncLoadViewModel() {
             BuildConfig.BUILD_COMMIT
         )
         updateShortDescription = info.shortDescription
-        updateLongDescription = info.longDescription
-        updateExpanded = false
         updateAvailable = true
     }
 
-    /** Expands the update card to show the full release notes, or collapses it again. */
+    /** Opens the full release-notes screen for the pending update. */
     fun onUpdateCardPressed() {
-        if (updateLongDescription.isBlank() || updating) return
-        updateExpanded = !updateExpanded
-    }
-
-    /** Downloads the pending update, then installs it through `pm install` or the system installer. */
-    @SuppressLint("InlinedApi")
-    fun onUpdatePressed() {
-        val info = pendingUpdate ?: return
-        if (updating) return
-        updating = true
-        updateProgress = 0
-        updateStatus = AppContext.getString(CoreR.string.update_downloading, 0)
-
-        viewModelScope.launch {
-            try {
-                val apk = AppUpdater.download(AppContext, info) { progress ->
-                    updateProgress = progress
-                    updateStatus = AppContext.getString(CoreR.string.update_downloading, progress)
-                }
-                if (AppUpdater.canInstallSilently()) {
-                    installUpdate(apk)
-                } else {
-                    withPermission(REQUEST_INSTALL_PACKAGES) {
-                        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                            AppContext.packageManager.canRequestPackageInstalls()
-                        if (!allowed) {
-                            updating = false
-                            SnackbarEvent(CoreR.string.install_unknown_denied).publish()
-                        } else {
-                            viewModelScope.launch { installUpdate(apk) }
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "update download failed")
-                updating = false
-                updateStatus = ""
-                SnackbarEvent(CoreR.string.update_download_failed).publish()
-            }
-        }
-    }
-
-    private suspend fun installUpdate(apk: java.io.File) {
-        try {
-            updateStatus = AppContext.getString(CoreR.string.update_installing)
-            when (AppUpdater.install(AppContext, apk)) {
-                InstallResult.INSTALLED -> {
-                    updateStatus = AppContext.getString(CoreR.string.update_installed)
-                    updateAvailable = false
-                    pendingUpdate = null
-                }
-                InstallResult.USER_ACTION_REQUIRED -> {
-                    updateStatus = AppContext.getString(CoreR.string.update_install_started)
-                    updateAvailable = false
-                    pendingUpdate = null
-                }
-                InstallResult.FAILED -> {
-                    updateStatus = ""
-                    SnackbarEvent(CoreR.string.update_install_failed).publish()
-                }
-            }
-        } catch (e: Exception) {
-            Timber.e(e, "update install failed")
-            updateStatus = ""
-            SnackbarEvent(CoreR.string.update_install_failed).publish()
-        } finally {
-            updating = false
-        }
+        HomeFragmentDirections.actionHomeFragmentToReleaseNotesFragment().navigate()
     }
 
     private var checkedEnv = false

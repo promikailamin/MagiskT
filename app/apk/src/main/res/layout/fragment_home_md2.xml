@@ -117,7 +117,7 @@
                         tools:text="A newer test build is available (commit a1b2c3d4). Installed build: e5f6a7b8." />
 
                     <TextView
-                        gone="@{viewModel.updateShortDescription.isEmpty() &amp;&amp; viewModel.updateLongDescription.isEmpty()}"
+                        gone="@{viewModel.updateShortDescription.isEmpty()}"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/l1"
@@ -125,7 +125,7 @@
                         android:textAppearance="@style/AppearanceFoundation.Title" />
 
                     <TextView
-                        gone="@{viewModel.updateExpanded || viewModel.updateShortDescription.isEmpty()}"
+                        gone="@{viewModel.updateShortDescription.isEmpty()}"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/l_50"
@@ -136,52 +136,11 @@
                         tools:text="This build improves update detection and fixes module mounting on newer devices." />
 
                     <TextView
-                        gone="@{!viewModel.updateExpanded || viewModel.updateLongDescription.isEmpty()}"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/l_50"
-                        android:lineSpacingExtra="2dp"
-                        android:textAppearance="@style/AppearanceFoundation.Caption.Variant"
-                        markdownText="@{viewModel.updateLongDescription}"
-                        tools:text="### Highlights\n\n- Improved update detection\n- Fixed module mounting on newer devices" />
-
-                    <TextView
-                        gone="@{viewModel.updateExpanded || viewModel.updateShortDescription.isEmpty() || viewModel.updateLongDescription.isEmpty()}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/l_50"
-                        android:text="@string/update_tap_for_details"
+                        android:layout_marginTop="@dimen/l1"
+                        android:text="@string/release_notes_view_details"
                         android:textAppearance="@style/AppearanceFoundation.Tiny.Variant" />
-
-                    <TextView
-                        gone="@{!viewModel.updateExpanded || viewModel.updateLongDescription.isEmpty()}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/l_50"
-                        android:text="@string/update_tap_to_collapse"
-                        android:textAppearance="@style/AppearanceFoundation.Tiny.Variant" />
-
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        goneUnless="@{viewModel.updating}"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/l_50"
-                        android:max="100"
-                        app:progressAnimated="@{viewModel.updateProgress}"
-                        app:trackCornerRadius="2dp"
-                        app:trackThickness="4dp" />
-
-                    <Button
-                        style="@style/WidgetFoundation.Button"
-                        gone="@{viewModel.updating}"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="end"
-                        android:layout_marginTop="@dimen/l_50"
-                        android:onClick="@{() -> viewModel.onUpdatePressed()}"
-                        android:text="@string/update"
-                        android:textAllCaps="false"
-                        app:icon="@drawable/ic_update_md2" />
 
                 </LinearLayout>
 

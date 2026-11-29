@@ -148,6 +148,7 @@ class SettingsViewModel : BaseViewModel(), BaseSettingsItem.Handler {
             App
         )
         list.add(RandNameToggle)
+        list.add(LatestRelease)
 
         if (Info.env.isActive) {
             list.add(Magisk)
@@ -201,6 +202,7 @@ class SettingsViewModel : BaseViewModel(), BaseSettingsItem.Handler {
             CleanRam -> clean_ram()
             SystemlessHosts -> createHosts()
             AppManager -> SettingsFragmentDirections.actionSettingsFragmentToAppManagerFragment().navigate()
+            LatestRelease -> SettingsFragmentDirections.actionSettingsFragmentToReleaseNotesFragment().navigate()
             DenyListConfig -> SettingsFragmentDirections.actionSettingsFragmentToDenyFragment().navigate()
             Zygisk -> if (Zygisk.mismatch) SnackbarEvent(R.string.reboot_apply_change).publish()
             DenyList -> if (DenyList.mismatch) SnackbarEvent(R.string.reboot_apply_change).publish()
