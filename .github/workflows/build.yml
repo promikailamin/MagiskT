@@ -188,13 +188,28 @@ jobs:
 
           git log --no-merges --pretty=format:'- %s (%h)' "$range" > changes.txt || \
               git log --no-merges --pretty=format:'- %s (%h)' -20 HEAD > changes.txt
-          git diff --stat "$range" > diffstat.txt 2>/dev/null || \
-              git show --stat --oneline HEAD > diffstat.txt
 
           # Keep the previous release body so the model can improve on its tone
           # without copying its content or metadata.
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body \
-              > previous-release.md 2>/dev/null || true
+              > previous-release.raw 2>/dev/null || true
+          python3 - <<'PY'
+          import json
+          import re
+
+          try:
+              body = open("previous-release.raw", encoding="utf-8").read()
+          except FileNotFoundError:
+              body = ""
+          try:
+              text = json.loads(body).get("longDescription", "")
+          except Exception:
+              text = body
+          text = re.split(
+              r"\n#+\s*(files?\s+touched|changed files).*", text, flags=re.I
+          )[0]
+          open("previous-release.md", "w", encoding="utf-8").write(text.strip()[:1500])
+          PY
 
           python3 - <<'PY'
           import json
@@ -253,8 +268,10 @@ jobs:
           The notes are consumed by the in-app update card and by the GitHub release.
 
           Return a single JSON object with exactly two string keys:
-          - "shortDescription": one or two plain-text sentences, at most 240
-            characters, shown by default in the compact in-app update card.
+          - "shortDescription": one polished sentence in sentence case, at most
+            240 characters, shown by default in the compact in-app update card.
+            Do not copy a commit subject verbatim. Example:
+            "This update brings MiSans typography and clearer release notes."
           - "longDescription": detailed Markdown release notes, 120-300 words
             (hard limit: 300 words), with a short intro and at most six grouped
             bullet points. This is shown after the user expands the update card.
@@ -262,8 +279,10 @@ jobs:
           Rules:
           - Group related commits into user-facing points; do not list every commit.
           - Mention important features, fixes, performance and UI changes.
-          - Never invent changes that are not supported by the commit log or diff stat.
-          - Do not include a file list, diffstat, or a list of changed files.
+          - Never invent changes that are not supported by the commit log.
+          - Never include file names, paths, code blocks, "Files touched", diffstat,
+            or implementation-level lists.
+          - Write for users, not for developers reading the diff.
           - Keep the response compact; stop once the two fields are complete.
           - Do not include build metadata such as channel, branch, commit hash or timestamps.
           - Do not add a title, preamble, or sign-off.
@@ -275,13 +294,9 @@ jobs:
           PROMPT
               cat AGENTS.md
               echo
-              echo "Changes introduced by this build (git log):"
+              echo "Commit subjects (raw material only; rewrite them for users):"
               echo
-              cat changes.txt
-              echo
-              echo "Files touched by this build (summarized):"
-              echo
-              awk '!/\| Bin /' diffstat.txt | head -60 || true
+              head -40 changes.txt
               if [ -s previous-release.md ]; then
                   echo
                   echo "Previous release note for style reference only:"
