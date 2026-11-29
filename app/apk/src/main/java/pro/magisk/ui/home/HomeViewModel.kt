@@ -76,6 +76,10 @@ class HomeViewModel : AsyncLoadViewModel() {
     var updateStatus = ""
         private set(value) = set(value, field, { field = it }, BR.updateStatus)
 
+    @get:Bindable
+    var updateDescription = ""
+        private set(value) = set(value, field, { field = it }, BR.updateDescription)
+
     private var pendingUpdate: UpdateInfo? = null
 
     val magiskState
@@ -139,6 +143,7 @@ class HomeViewModel : AsyncLoadViewModel() {
             info.commit,
             BuildConfig.BUILD_COMMIT
         )
+        updateDescription = AppUpdater.parseDescription(info.releaseNotes)
         updateAvailable = true
     }
 

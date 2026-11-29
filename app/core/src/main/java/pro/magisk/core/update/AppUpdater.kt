@@ -58,6 +58,10 @@ object AppUpdater {
         """(?im)^\s*#?\s*Commit\s*:\s*([0-9a-f]{7,40})\b"""
     )
 
+    private val metadataRegex = Regex(
+        """(?im)^\s*#?\s*(Channel|Branch|Commit|Build time)\s*:.*$"""
+    )
+
     private val client by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -67,6 +71,10 @@ object AppUpdater {
 
     private fun parseCommit(notes: String): String =
         commitRegex.find(notes)?.groupValues?.get(1)?.lowercase().orEmpty()
+
+    /** Release notes with the build metadata header removed. */
+    fun parseDescription(notes: String): String =
+        notes.replace(metadataRegex, "").trim()
 
     /** Channel baked into the installed APK. */
     val channel: String

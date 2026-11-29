@@ -114,6 +114,25 @@
                         android:textAppearance="@style/AppearanceFoundation.Caption.Variant"
                         tools:text="A newer test build is available (commit a1b2c3d4). Installed build: e5f6a7b8." />
 
+                    <TextView
+                        gone="@{viewModel.updateDescription.isEmpty()}"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l1"
+                        android:text="@string/update_whats_new"
+                        android:textAppearance="@style/AppearanceFoundation.Title" />
+
+                    <TextView
+                        gone="@{viewModel.updateDescription.isEmpty()}"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@{viewModel.updateDescription}"
+                        android:textAppearance="@style/AppearanceFoundation.Caption.Variant"
+                        android:textIsSelectable="true"
+                        tools:text="• Improved update detection\n• Fixed module mounting on newer devices" />
+
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         goneUnless="@{viewModel.updating}"
                         android:layout_width="match_parent"

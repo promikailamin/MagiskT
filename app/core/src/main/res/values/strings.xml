@@ -15,6 +15,7 @@
     <string name="update">Update</string>
     <string name="update_available_title">App update available</string>
     <string name="update_available_summary">A newer %1$s build is available (commit %2$s). Installed build: %3$s.</string>
+    <string name="update_whats_new">What\'s new</string>
     <string name="update_downloading">Downloading update… %1$d%%</string>
     <string name="update_installing">Installing update…</string>
     <string name="update_installed">Update installed</string>
