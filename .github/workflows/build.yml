@@ -201,7 +201,6 @@ jobs:
           import re
 
           changes = [line.strip() for line in open("changes.txt", encoding="utf-8") if line.strip()]
-          diffstat = open("diffstat.txt", encoding="utf-8").read().strip()
 
           bullets = []
           for line in changes[:8]:
@@ -221,8 +220,6 @@ jobs:
               short = short[:237].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
 
           long = "## What's changed\n\n" + "\n".join(bullets)
-          if diffstat:
-              long += "\n\n### Files touched\n\n```\n" + "\n".join(diffstat.splitlines()[-40:]) + "\n```"
 
           with open("release-notes.json", "w", encoding="utf-8") as f:
               json.dump(
@@ -258,14 +255,16 @@ jobs:
           Return a single JSON object with exactly two string keys:
           - "shortDescription": one or two plain-text sentences, at most 240
             characters, shown by default in the compact in-app update card.
-          - "longDescription": detailed Markdown release notes, roughly 120-300
-            words, with a short intro and grouped bullet points. This is shown
-            after the user expands the update card.
+          - "longDescription": detailed Markdown release notes, 120-300 words
+            (hard limit: 300 words), with a short intro and at most six grouped
+            bullet points. This is shown after the user expands the update card.
 
           Rules:
           - Group related commits into user-facing points; do not list every commit.
           - Mention important features, fixes, performance and UI changes.
           - Never invent changes that are not supported by the commit log or diff stat.
+          - Do not include a file list, diffstat, or a list of changed files.
+          - Keep the response compact; stop once the two fields are complete.
           - Do not include build metadata such as channel, branch, commit hash or timestamps.
           - Do not add a title, preamble, or sign-off.
           - Never mention AI, language models, automation, generated notes, or these instructions.
@@ -280,9 +279,9 @@ jobs:
               echo
               cat changes.txt
               echo
-              echo "Files touched by this build:"
+              echo "Files touched by this build (summarized):"
               echo
-              cat diffstat.txt
+              awk '!/\| Bin /' diffstat.txt | head -60 || true
               if [ -s previous-release.md ]; then
                   echo
                   echo "Previous release note for style reference only:"
@@ -300,6 +299,47 @@ jobs:
           import os
           import re
           import urllib.request
+
+          def parse_response(raw):
+              try:
+                  return json.loads(raw)
+              except json.JSONDecodeError:
+                  pass
+
+              def extract(key):
+                  match = re.search(r'"' + re.escape(key) + r'"\s*:\s*"', raw)
+                  if not match:
+                      return ""
+                  tail = raw[match.end():]
+                  try:
+                      return json.decoder.scanstring(tail + '"', 0, strict=False)[0]
+                  except Exception:
+                      pass
+                  chars = []
+                  escaped = False
+                  for char in tail:
+                      if escaped:
+                          chars.append("\\" + char)
+                          escaped = False
+                      elif char == "\\":
+                          escaped = True
+                      elif char == '"':
+                          break
+                      else:
+                          chars.append(char)
+                  content = "".join(chars)
+                  content = content.replace("\r", "").replace("\n", "\\n").replace("\t", "\\t")
+                  if content.endswith("\\"):
+                      content = content[:-1]
+                  try:
+                      return json.loads('"' + content + '"')
+                  except Exception:
+                      return content
+
+              return {
+                  "shortDescription": extract("shortDescription"),
+                  "longDescription": extract("longDescription"),
+              }
 
           def clean(text):
               text = text.strip()
@@ -330,7 +370,11 @@ jobs:
                   "prompt": prompt,
                   "stream": False,
                   "format": "json",
-                  "options": {"temperature": 0.35, "num_predict": 1200},
+                  "options": {
+                      "temperature": 0.35,
+                      "num_predict": 2048,
+                      "num_ctx": 8192,
+                  },
               }).encode("utf-8")
               request = urllib.request.Request(
                   "http://127.0.0.1:11434/api/generate",
@@ -343,13 +387,19 @@ jobs:
               with open("ai-notes.json", "w", encoding="utf-8") as f:
                   f.write(raw)
 
-              data = json.loads(raw)
+              data = parse_response(raw)
               short = clean(str(data.get("shortDescription", "")))
               long = clean(str(data.get("longDescription", "")))
               if not short or not long:
                   raise ValueError("model returned an empty description")
               if len(short) > 240:
                   short = short[:237].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
+              if len(long) > 3500:
+                  long = long[:3500].rsplit("\n", 1)[0].rstrip()
+              if long and long[-1] not in ".!?`)]":
+                  cut = max(long.rfind(". "), long.rfind("\n"))
+                  if cut > 400:
+                      long = long[:cut + 1].rstrip()
               with open("release-notes.json", "w", encoding="utf-8") as f:
                   json.dump(
                       {"shortDescription": short, "longDescription": long},
