@@ -77,8 +77,16 @@ class HomeViewModel : AsyncLoadViewModel() {
         private set(value) = set(value, field, { field = it }, BR.updateStatus)
 
     @get:Bindable
-    var updateDescription = ""
-        private set(value) = set(value, field, { field = it }, BR.updateDescription)
+    var updateShortDescription = ""
+        private set(value) = set(value, field, { field = it }, BR.updateShortDescription)
+
+    @get:Bindable
+    var updateLongDescription = ""
+        private set(value) = set(value, field, { field = it }, BR.updateLongDescription)
+
+    @get:Bindable
+    var updateExpanded = false
+        private set(value) = set(value, field, { field = it }, BR.updateExpanded)
 
     private var pendingUpdate: UpdateInfo? = null
 
@@ -143,8 +151,16 @@ class HomeViewModel : AsyncLoadViewModel() {
             info.commit,
             BuildConfig.BUILD_COMMIT
         )
-        updateDescription = AppUpdater.parseDescription(info.releaseNotes)
+        updateShortDescription = info.shortDescription
+        updateLongDescription = info.longDescription
+        updateExpanded = false
         updateAvailable = true
+    }
+
+    /** Expands the update card to show the full release notes, or collapses it again. */
+    fun onUpdateCardPressed() {
+        if (updateLongDescription.isBlank() || updating) return
+        updateExpanded = !updateExpanded
     }
 
     /** Downloads the pending update, then installs it through `pm install` or the system installer. */

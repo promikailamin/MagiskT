@@ -16,6 +16,8 @@
     <string name="update_available_title">App update available</string>
     <string name="update_available_summary">A newer %1$s build is available (commit %2$s). Installed build: %3$s.</string>
     <string name="update_whats_new">What\'s new</string>
+    <string name="update_tap_for_details">Tap to read the full release notes</string>
+    <string name="update_tap_to_collapse">Tap to collapse release notes</string>
     <string name="update_downloading">Downloading update… %1$d%%</string>
     <string name="update_installing">Installing update…</string>
     <string name="update_installed">Update installed</string>
@@ -37,6 +39,7 @@
     <string name="home_follow_title">Follow Us</string>
     <string name="home_item_source">Source</string>
     <string name="home_support_content">Magisk is, and always will be, free, and open source. However, you can show us that you care by making a donation.</string>
+    <string name="home_font_credit">Typography: MiSans by Xiaomi</string>
     <string name="donate">Donate</string>
     <string name="documents">Documents</string>
     <string name="report_bugs">Report Bugs</string>

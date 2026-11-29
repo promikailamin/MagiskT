@@ -3,6 +3,7 @@
 
     <!--region Display-->
     <style name="AppearanceFoundation.Large" parent="TextAppearance.AppCompat.Large">
+        <item name="android:fontFamily">@font/misans</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
@@ -14,6 +15,7 @@
 
     <!--region Title-->
     <style name="AppearanceFoundation.Title" parent="TextAppearance.AppCompat.Title">
+        <item name="android:fontFamily">@font/misans</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textStyle">bold</item>
     </style>
@@ -26,6 +28,7 @@
 
     <!--region Body-->
     <style name="AppearanceFoundation.Body" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:fontFamily">@font/misans</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
@@ -33,6 +36,7 @@
 
     <!--region Caption-->
     <style name="AppearanceFoundation.Caption" parent="TextAppearance.AppCompat.Caption">
+        <item name="android:fontFamily">@font/misans</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
@@ -52,6 +56,7 @@
 
     <!--region Tiny-->
     <style name="AppearanceFoundation.Tiny" parent="TextAppearance.AppCompat.Caption">
+        <item name="android:fontFamily">@font/misans</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textSize">11sp</item>
     </style>

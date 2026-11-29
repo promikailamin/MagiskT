@@ -17,6 +17,8 @@
 
     <style name="Foundation.Default">
         <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/misans</item>
+        <item name="fontFamily">@font/misans</item>
         <item name="actionBarSize">@dimen/internal_action_bar_size</item>
         <item name="popupMenuStyle">@style/Foundation.PopupMenu</item>
     </style>

@@ -92,7 +92,9 @@
                 android:layout_marginStart="@dimen/l1"
                 android:layout_marginEnd="@dimen/l1"
                 android:layout_marginBottom="@dimen/l1"
-                android:focusable="false">
+                android:clickable="true"
+                android:focusable="true"
+                android:onClick="@{() -> viewModel.onUpdateCardPressed()}">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -115,7 +117,7 @@
                         tools:text="A newer test build is available (commit a1b2c3d4). Installed build: e5f6a7b8." />
 
                     <TextView
-                        gone="@{viewModel.updateDescription.isEmpty()}"
+                        gone="@{viewModel.updateShortDescription.isEmpty() &amp;&amp; viewModel.updateLongDescription.isEmpty()}"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/l1"
@@ -123,15 +125,41 @@
                         android:textAppearance="@style/AppearanceFoundation.Title" />
 
                     <TextView
-                        gone="@{viewModel.updateDescription.isEmpty()}"
+                        gone="@{viewModel.updateExpanded || viewModel.updateShortDescription.isEmpty()}"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/l_50"
                         android:lineSpacingExtra="2dp"
-                        android:text="@{viewModel.updateDescription}"
+                        android:text="@{viewModel.updateShortDescription}"
                         android:textAppearance="@style/AppearanceFoundation.Caption.Variant"
                         android:textIsSelectable="true"
-                        tools:text="• Improved update detection\n• Fixed module mounting on newer devices" />
+                        tools:text="This build improves update detection and fixes module mounting on newer devices." />
+
+                    <TextView
+                        gone="@{!viewModel.updateExpanded || viewModel.updateLongDescription.isEmpty()}"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:lineSpacingExtra="2dp"
+                        android:textAppearance="@style/AppearanceFoundation.Caption.Variant"
+                        markdownText="@{viewModel.updateLongDescription}"
+                        tools:text="### Highlights\n\n- Improved update detection\n- Fixed module mounting on newer devices" />
+
+                    <TextView
+                        gone="@{viewModel.updateExpanded || viewModel.updateShortDescription.isEmpty() || viewModel.updateLongDescription.isEmpty()}"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:text="@string/update_tap_for_details"
+                        android:textAppearance="@style/AppearanceFoundation.Tiny.Variant" />
+
+                    <TextView
+                        gone="@{!viewModel.updateExpanded || viewModel.updateLongDescription.isEmpty()}"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:text="@string/update_tap_to_collapse"
+                        android:textAppearance="@style/AppearanceFoundation.Tiny.Variant" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         goneUnless="@{viewModel.updating}"
@@ -215,6 +243,15 @@
                         android:layout_marginEnd="@dimen/l1"
                         android:text="@string/home_support_content"
                         android:textAppearance="@style/AppearanceFoundation.Caption.Variant" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/l1"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:layout_marginEnd="@dimen/l1"
+                        android:text="@string/home_font_credit"
+                        android:textAppearance="@style/AppearanceFoundation.Tiny.Variant" />
 
                     <LinearLayout
                         android:layout_width="match_parent"

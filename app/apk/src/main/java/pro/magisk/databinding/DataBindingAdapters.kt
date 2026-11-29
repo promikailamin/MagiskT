@@ -80,6 +80,11 @@ fun setMarkdownText(tv: TextView, markdown: Spanned) {
     ServiceLocator.markwon.setParsedMarkdown(tv, markdown)
 }
 
+@BindingAdapter("markdownText")
+fun setMarkdownText(tv: TextView, markdown: String?) {
+    ServiceLocator.markwon.setMarkdown(tv, markdown.orEmpty())
+}
+
 @BindingAdapter("onNavigationClick")
 fun setOnNavigationClickedListener(view: Toolbar, listener: View.OnClickListener) {
     view.setNavigationOnClickListener(listener)
