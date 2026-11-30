@@ -279,6 +279,7 @@ def dump_flags_native():
     flag_txt = "#pragma once\n"
     flag_txt += f'#define MAGISK_VERSION      "{config["version"]}"\n'
     flag_txt += f'#define MAGISK_VER_CODE     {config["versionCode"]}\n'
+    flag_txt += f'#define MAGISK_COMMIT       "{config.get("buildCommit", "local")}"\n'
     flag_txt += f"#define MAGISK_DEBUG        {0 if args.release else 1}\n"
 
     native_gen_path = Path("native", "out", "generated")
@@ -287,6 +288,7 @@ def dump_flags_native():
 
     rust_flag_txt = f'pub const MAGISK_VERSION: &str = "{config["version"]}";\n'
     rust_flag_txt += f'pub const MAGISK_VER_CODE: i32 = {config["versionCode"]};\n'
+    rust_flag_txt += f'pub const MAGISK_COMMIT: &str = "{config.get("buildCommit", "local")}";\n'
     write_if_diff(native_gen_path / "flags.rs", rust_flag_txt)
 
 

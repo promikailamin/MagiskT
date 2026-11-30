@@ -41,6 +41,9 @@
     <string name="release_notes_view_details">Tap to read the full release notes</string>
     <string name="release_notes_installed">Installed</string>
     <string name="release_notes_latest">Latest</string>
+    <string name="release_notes_developer_title">Developer details</string>
+    <string name="release_notes_developer_summary">%1$d files changed · +%2$d −%3$d lines</string>
+    <string name="release_notes_developer_unavailable">Source diff is unavailable for this build.</string>
     <string name="not_available">N/A</string>
     <string name="hide">Hide</string>
     <string name="restore">Restore</string>
@@ -59,6 +62,8 @@
     <string name="report_bugs">Report Bugs</string>
     <string name="home_status_title">Status</string>
     <string name="home_installed_version">Installed</string>
+    <string name="home_native_build">Native</string>
+    <string name="home_native_legacy">legacy (update required)</string>
     <string name="home_latest_version">Latest</string>
     <string name="uninstall">Uninstall</string>
     <string name="uninstall_magisk_title">Uninstall Magisk</string>

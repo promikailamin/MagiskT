@@ -68,6 +68,9 @@ class HomeViewModel : AsyncLoadViewModel() {
             Info.isRooted && Info.env.isUnsupported -> State.OUTDATED
             !Info.env.isActive -> State.INVALID
             Info.env.versionCode < BuildConfig.APP_VERSION_CODE -> State.OUTDATED
+            // Native binaries older than the commit-hash feature report no hash.
+            // They are treated as outdated so the home card offers an update.
+            Info.isRooted && !Info.env.matchesCommit(BuildConfig.BUILD_COMMIT) -> State.OUTDATED
             else -> State.UP_TO_DATE
         }
 
@@ -77,6 +80,15 @@ class HomeViewModel : AsyncLoadViewModel() {
                 ("$versionString ($versionCode)" + if (isDebug) " (D)" else "").asText()
             else
                 CoreR.string.not_available.asText()
+        }
+
+    val magiskNativeCommit
+        get() = Info.env.run {
+            when {
+                !isActive -> AppContext.getString(CoreR.string.not_available)
+                commit.isBlank() -> AppContext.getString(CoreR.string.home_native_legacy)
+                else -> commit
+            }
         }
 
     override suspend fun doLoadWork() {

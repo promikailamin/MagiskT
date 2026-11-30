@@ -164,10 +164,29 @@
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/home_device_details_native"
+                            style="@style/W.Home.Item"
+                            app:layout_constraintStart_toStartOf="@+id/home_magisk_installed_version"
+                            app:layout_constraintTop_toBottomOf="@+id/home_device_details_ramdisk">
+
+                            <TextView
+                                style="@style/W.Home.ItemContent"
+                                android:text="@string/home_native_build" />
+
+                            <TextView
+                                style="@style/W.Home.ItemContent.Right"
+                                android:text="@{viewModel.magiskNativeCommit}"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                tools:text="a1b2c3d4" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/home_device_details_build"
                             style="@style/W.Home.Item.Bottom"
                             app:layout_constraintStart_toStartOf="@+id/home_magisk_installed_version"
-                            app:layout_constraintTop_toBottomOf="@+id/home_device_details_ramdisk">
+                            app:layout_constraintTop_toBottomOf="@+id/home_device_details_native">
 
                             <TextView
                                 style="@style/W.Home.ItemContent"

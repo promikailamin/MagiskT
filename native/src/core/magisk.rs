@@ -10,7 +10,9 @@
 //! `magiskinit` detects that the binary was invoked as `magisk` rather than
 //! as `init`.
 
-use crate::consts::{APPLET_NAMES, MAGISK_VER_CODE, MAGISK_VERSION, POST_FS_DATA_WAIT_TIME};
+use crate::consts::{
+    APPLET_NAMES, MAGISK_COMMIT, MAGISK_VER_CODE, MAGISK_VERSION, POST_FS_DATA_WAIT_TIME,
+};
 use crate::daemon::connect_daemon;
 use crate::ffi::{RequestCode, denylist_cli, get_magisk_tmp, install_module, unlock_blocks};
 use crate::mount::find_preinit_device;
@@ -34,6 +36,7 @@ Options:
    -c                        print current binary version
    -v                        print running daemon version
    -V                        print running daemon version code
+   --hash                    print current binary commit hash
    --list                    list all available applets
    --remove-modules [-n]     remove all modules, reboot if -n is not provided
    --install-module ZIP      install a module zip file
@@ -71,6 +74,7 @@ enum MagiskAction {
     LocalVersion(LocalVersion),
     Version(Version),
     VersionCode(VersionCode),
+    Hash(Hash),
     List(ListApplets),
     RemoveModules(RemoveModules),
     InstallModule(InstallModule),
@@ -101,6 +105,10 @@ struct Version {}
 #[derive(FromArgs)]
 #[argh(subcommand, name = "-V")]
 struct VersionCode {}
+
+#[derive(FromArgs)]
+#[argh(subcommand, name = "--hash")]
+struct Hash {}
 
 #[derive(FromArgs)]
 #[argh(subcommand, name = "--list")]
@@ -211,6 +219,9 @@ impl MagiskAction {
                 let mut fd = connect_daemon(RequestCode::CHECK_VERSION_CODE, false)?;
                 let ver = i32::decode(&mut fd)?;
                 println!("{ver}");
+            }
+            Hash(_) => {
+                println!("{MAGISK_COMMIT}");
             }
             List(_) => {
                 for name in APPLET_NAMES {

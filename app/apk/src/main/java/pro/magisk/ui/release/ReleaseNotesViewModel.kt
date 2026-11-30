@@ -11,9 +11,17 @@ package pro.magisk.ui.release
 
 import android.Manifest.permission.REQUEST_INSTALL_PACKAGES
 import android.annotation.SuppressLint
+import android.graphics.Typeface
 import android.os.Build
+import android.text.Spannable
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.SpannedString
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.util.TypedValue
+import androidx.core.content.ContextCompat
 import androidx.databinding.Bindable
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +30,10 @@ import kotlinx.coroutines.withContext
 import pro.magisk.BR
 import pro.magisk.arch.AsyncLoadViewModel
 import pro.magisk.core.AppContext
+import pro.magisk.core.BuildConfig
 import pro.magisk.core.di.ServiceLocator
 import pro.magisk.core.update.AppUpdater
+import pro.magisk.core.update.CommitDiff
 import pro.magisk.core.update.InstallResult
 import pro.magisk.core.update.UpdateInfo
 import pro.magisk.databinding.set
@@ -63,6 +73,18 @@ class ReleaseNotesViewModel : AsyncLoadViewModel() {
         private set(value) = set(value, field, { field = it }, BR.releaseNotes)
 
     @get:Bindable
+    var developerDetailsAvailable = false
+        private set(value) = set(value, field, { field = it }, BR.developerDetailsAvailable)
+
+    @get:Bindable
+    var developerSummary = ""
+        private set(value) = set(value, field, { field = it }, BR.developerSummary)
+
+    @get:Bindable
+    var developerNotes: Spanned = SpannedString("")
+        private set(value) = set(value, field, { field = it }, BR.developerNotes)
+
+    @get:Bindable
     var status = ""
         private set(value) = set(value, field, { field = it }, BR.status)
 
@@ -87,6 +109,7 @@ class ReleaseNotesViewModel : AsyncLoadViewModel() {
             shortDescription = ""
             meta = ""
             releaseNotes = SpannedString("")
+            clearDeveloperDetails()
             status = ""
             loading = false
             return
@@ -108,7 +131,113 @@ class ReleaseNotesViewModel : AsyncLoadViewModel() {
             runCatching { ServiceLocator.markwon.toMarkdown(markdown) }
                 .getOrElse { SpannedString(markdown) }
         }
+
+        val diff = if (release.updateAvailable) {
+            AppUpdater.fetchCommitDiff(BuildConfig.BUILD_COMMIT, release.commit)
+        } else {
+            null
+        }
+        if (diff != null && diff.files.isNotEmpty()) {
+            developerSummary = AppContext.getString(
+                CoreR.string.release_notes_developer_summary,
+                diff.files.size, diff.additions, diff.deletions
+            )
+            developerNotes = withContext(Dispatchers.Default) { buildDeveloperNotes(diff) }
+            developerDetailsAvailable = true
+        } else {
+            clearDeveloperDetails()
+        }
         loading = false
+    }
+
+    private fun clearDeveloperDetails() {
+        developerDetailsAvailable = false
+        developerSummary = ""
+        developerNotes = SpannedString("")
+    }
+
+    /**
+     * Builds a compact, developer-oriented diff board: every changed file gets a
+     * header with its status and line counts, followed by colour-coded unified
+     * diff lines (green additions, red deletions, accent hunk headers).
+     */
+    private fun buildDeveloperNotes(diff: CommitDiff): Spanned {
+        val builder = SpannableStringBuilder()
+        val textColor = resolveThemeColor(android.R.attr.textColorPrimary, 0xFF1C1B1F.toInt())
+        val accent = resolveThemeColor(android.R.attr.colorAccent, 0xFF6750A4.toInt())
+        val additionsColor = 0xFF2E7D32.toInt()
+        val deletionsColor = 0xFFC62828.toInt()
+
+        fun append(text: String, color: Int, bold: Boolean = false) {
+            val start = builder.length
+            builder.append(text)
+            builder.setSpan(
+                ForegroundColorSpan(color), start, builder.length,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            builder.setSpan(
+                TypefaceSpan("monospace"), start, builder.length,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            if (bold) {
+                builder.setSpan(
+                    StyleSpan(Typeface.BOLD), start, builder.length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
+
+        for (file in diff.files) {
+            if (builder.isNotEmpty()) builder.append("\n")
+            append("${file.filename}  ", textColor, bold = true)
+            append("(${file.status}) ", accent)
+            append("+${file.additions} ", additionsColor)
+            append("−${file.deletions}\n", deletionsColor)
+            if (file.lines.isEmpty()) {
+                append("  diff not available for this file\n", textColor)
+                continue
+            }
+            var oldLine = 0
+            var newLine = 0
+            for (line in file.lines) {
+                when (line.type) {
+                    '@' -> {
+                        hunkHeader.find(line.text)?.let {
+                            oldLine = it.groupValues[1].toInt()
+                            newLine = it.groupValues[2].toInt()
+                        }
+                        append(line.text + "\n", accent)
+                    }
+                    '-' -> {
+                        append("%5d       | %s\n".format(oldLine, line.text), deletionsColor)
+                        oldLine++
+                    }
+                    '+' -> {
+                        append("      %5d | %s\n".format(newLine, line.text), additionsColor)
+                        newLine++
+                    }
+                    '\\' -> append("            | %s\n".format(line.text), textColor)
+                    else -> {
+                        append("%5d %5d | %s\n".format(oldLine, newLine, line.text), textColor)
+                        oldLine++
+                        newLine++
+                    }
+                }
+            }
+        }
+        return builder
+    }
+
+    private val hunkHeader = Regex("""^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@""")
+
+    private fun resolveThemeColor(attr: Int, fallback: Int): Int {
+        val value = TypedValue()
+        if (!AppContext.theme.resolveAttribute(attr, value, true)) return fallback
+        return if (value.resourceId != 0) {
+            ContextCompat.getColor(AppContext, value.resourceId)
+        } else {
+            value.data
+        }
     }
 
     private fun buildMeta(release: UpdateInfo): String {

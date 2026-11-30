@@ -111,6 +111,56 @@
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/WidgetFoundation.Card"
+                goneUnless="@{viewModel.developerDetailsAvailable}"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/l1">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/l1">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/release_notes_developer_title"
+                        android:textAppearance="@style/AppearanceFoundation.Title" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l_50"
+                        android:text="@{viewModel.developerSummary}"
+                        android:textAppearance="@style/AppearanceFoundation.Tiny.Variant"
+                        tools:text="12 files changed · +348 −91 lines" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/l1"
+                        android:scrollbars="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:lineSpacingExtra="1dp"
+                            android:text="@{viewModel.developerNotes}"
+                            android:textAppearance="@style/AppearanceFoundation.Tiny"
+                            android:textIsSelectable="true"
+                            android:textSize="11sp"
+                            tools:text="app/core/Info.kt  (modified) +12 −3\n@@ -1,4 +1,5 @@\n-old line\n+new line" />
+
+                    </HorizontalScrollView>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/WidgetFoundation.Card"
                 goneUnless="@{viewModel.releaseFound}"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

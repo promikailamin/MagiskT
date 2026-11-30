@@ -59,7 +59,8 @@ object Info {
     class Env(
         val versionString: String = "",
         val isDebug: Boolean = false,
-        code: Int = -1
+        code: Int = -1,
+        val commit: String = ""
     ) {
         val versionCode = when {
             code < Const.Version.MIN_VERCODE -> -1
@@ -68,15 +69,40 @@ object Info {
         }
         val isUnsupported = code > 0 && code < Const.Version.MIN_VERCODE
         val isActive = versionCode > 0
+
+        /** Native builds before the commit-hash feature report no hash. */
+        val isLegacyBuild = isActive && commit.isBlank()
+
+        /**
+         * Whether this native build was produced from the same commit as [other].
+         * Older native binaries have no hash, so they are never considered a match.
+         */
+        fun matchesCommit(other: String): Boolean {
+            val native = commit.trim().lowercase()
+            val target = other.trim().lowercase()
+            if (native.isEmpty() || target.isEmpty()) return false
+            if (native == "local" || target == "local") return native == target
+            return native == target || native.startsWith(target) || target.startsWith(native)
+        }
     }
 
-    /** Queries the daemon for its version and partition metadata. */
+    private val commitHashRegex = Regex("^[0-9a-fA-F]{7,40}$")
+
+    /** Queries the daemon for its version, native commit hash, and partition metadata. */
     fun init(shell: Shell) {
         if (shell.isRoot) {
             val v = fastCmd(shell, "magisk -v").split(":")
+            val nativeCommit = runCatching {
+                fastCmd(shell, "magisk --hash")
+                    .lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.matches(commitHashRegex) || it == "local" }
+                    .orEmpty()
+            }.getOrDefault("")
             env = Env(
                 v[0], v.size >= 3 && v[2] == "D",
-                runCatching { fastCmd("magisk -V").toInt() }.getOrDefault(-1)
+                runCatching { fastCmd("magisk -V").toInt() }.getOrDefault(-1),
+                nativeCommit
             )
             Config.denyList = fastCmdResult(shell, "magisk --denylist status")
         }

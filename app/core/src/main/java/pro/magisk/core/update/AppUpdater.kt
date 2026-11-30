@@ -43,6 +43,27 @@ data class UpdateInfo(
     val canInstall: Boolean
 )
 
+/** One line in a unified diff. [type] is '+', '-', ' ' or a hunk marker ('@', '\\'). */
+data class DiffLine(val type: Char, val text: String)
+
+/** A single file changed between two commits. */
+data class FileDiff(
+    val filename: String,
+    val status: String,
+    val additions: Int,
+    val deletions: Int,
+    val lines: List<DiffLine>
+)
+
+/** Developer-facing diff between the installed build and the published release. */
+data class CommitDiff(
+    val base: String,
+    val head: String,
+    val additions: Int,
+    val deletions: Int,
+    val files: List<FileDiff>
+)
+
 /** Parsed release notes, supporting both the JSON format and legacy Markdown bodies. */
 private data class ReleaseNotes(
     val commit: String,
@@ -82,6 +103,8 @@ object AppUpdater {
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
+
+    private val hashRegex = Regex("^[0-9a-f]{7,40}$")
 
     private fun parseCommit(notes: String): String =
         commitRegex.find(notes)?.groupValues?.get(1)?.lowercase().orEmpty()
@@ -277,6 +300,70 @@ object AppUpdater {
      */
     suspend fun checkForUpdate(context: Context): UpdateInfo? =
         fetchRelease(context)?.takeIf { it.updateAvailable && it.canInstall }
+
+    /**
+     * Fetches the per-file unified diff between [base] (the installed build) and
+     * [head] (the published release) from the GitHub compare API. Returns `null`
+     * for local builds, invalid hashes, network failures, or an empty diff.
+     */
+    suspend fun fetchCommitDiff(base: String, head: String): CommitDiff? =
+        withContext(Dispatchers.IO) {
+            val from = base.trim().lowercase()
+            val to = head.trim().lowercase()
+            if (!from.matches(hashRegex) || !to.matches(hashRegex) || from == to) {
+                return@withContext null
+            }
+            try {
+                val raw = requestJson("https://api.github.com/repos/$REPO/compare/$from...$to")
+                    ?: return@withContext null
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                    ?: return@withContext null
+                val filesJson = json.optJSONArray("files") ?: return@withContext null
+                val files = ArrayList<FileDiff>()
+                var totalAdditions = 0
+                var totalDeletions = 0
+                var totalLines = 0
+                for (i in 0 until filesJson.length()) {
+                    if (files.size >= 80 || totalLines >= 6000) break
+                    val file = filesJson.optJSONObject(i) ?: continue
+                    val filename = file.optString("filename")
+                    if (filename.isBlank()) continue
+                    val additions = file.optInt("additions")
+                    val deletions = file.optInt("deletions")
+                    totalAdditions += additions
+                    totalDeletions += deletions
+                    val patch = file.optString("patch")
+                    val remaining = (6000 - totalLines).coerceAtLeast(0)
+                    val lines = if (patch.isBlank() || remaining == 0) emptyList() else patch
+                        .lineSequence()
+                        .take(minOf(500, remaining))
+                        .map { line ->
+                            DiffLine(
+                                line.firstOrNull()?.takeIf {
+                                    it == '+' || it == '-' || it == ' ' || it == '@' || it == '\\'
+                                } ?: ' ',
+                                line
+                            )
+                        }
+                        .toList()
+                    totalLines += lines.size
+                    files.add(
+                        FileDiff(
+                            filename = filename,
+                            status = file.optString("status").ifBlank { "modified" },
+                            additions = additions,
+                            deletions = deletions,
+                            lines = lines
+                        )
+                    )
+                }
+                if (files.isEmpty()) return@withContext null
+                CommitDiff(from, to, totalAdditions, totalDeletions, files)
+            } catch (e: Exception) {
+                Timber.w(e, "commit diff request failed")
+                null
+            }
+        }
 
     /** Whether the update can be installed through `pm install` without user interaction. */
     suspend fun canInstallSilently(): Boolean = withContext(Dispatchers.IO) { hasRoot() }
