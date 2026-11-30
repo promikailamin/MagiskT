@@ -159,57 +159,18 @@ jobs:
           fetch-depth: 0
 
       - name: Collect build changes and write fallback notes
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          branch="${GITHUB_REF_NAME}"
-          if [ "$branch" = "test" ]; then
-              tag="test"
-          else
-              tag="build"
+          # Describe only the commit that produced this build. Ranging from the
+          # previous rolling tag pulled older work (for example font changes)
+          # into the notes for a commit that never touched it.
+          git log -1 --pretty=format:'- %s (%h)' HEAD > changes.txt
+          git show --stat --no-renames --format='' HEAD > commit-stat.txt || true
+
+          if [ ! -s changes.txt ]; then
+              printf '%s\n' "- Maintenance and stability improvements." > changes.txt
           fi
-
-          git fetch --tags --force origin >/dev/null 2>&1 || true
-          head_sha=$(git rev-parse HEAD)
-          previous=""
-          if tag_sha=$(git rev-list -n 1 "refs/tags/${tag}" 2>/dev/null); then
-              if [ "$tag_sha" != "$head_sha" ]; then
-                  previous="$tag_sha"
-              fi
-          fi
-
-          if [ -n "$previous" ]; then
-              range="${previous}..HEAD"
-          else
-              range="HEAD~20..HEAD"
-          fi
-
-          git log --no-merges --pretty=format:'- %s (%h)' "$range" > changes.txt || \
-              git log --no-merges --pretty=format:'- %s (%h)' -20 HEAD > changes.txt
-
-          # Keep the previous release body so the model can improve on its tone
-          # without copying its content or metadata.
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body \
-              > previous-release.raw 2>/dev/null || true
-          python3 - <<'PY'
-          import json
-          import re
-
-          try:
-              body = open("previous-release.raw", encoding="utf-8").read()
-          except FileNotFoundError:
-              body = ""
-          try:
-              text = json.loads(body).get("longDescription", "")
-          except Exception:
-              text = body
-          text = re.split(
-              r"\n#+\s*(files?\s+touched|changed files).*", text, flags=re.I
-          )[0]
-          open("previous-release.md", "w", encoding="utf-8").write(text.strip()[:1500])
-          PY
 
           python3 - <<'PY'
           import json
@@ -271,7 +232,7 @@ jobs:
               sections.append(f"## {title}")
               sections.append("\n".join(f"- {item}" for item in items))
           sections.append("## Technical details")
-          sections.append("Every commit included in this build:")
+          sections.append("The changes made in this commit:")
           sections.append("\n".join(details))
           long = "\n\n".join(sections)
 
@@ -284,7 +245,8 @@ jobs:
       - name: Generate AI description with Ollama
         continue-on-error: true
         env:
-          RELEASE_NOTES_MODEL: qwen2.5:7b
+          # 7B instruct model, upgraded from the small 3B variant.
+          RELEASE_NOTES_MODEL: qwen2.5:7b-instruct
         run: |
           set -euo pipefail
 
@@ -333,32 +295,32 @@ jobs:
           Only include this section when users must do something after updating.
 
           Rules:
-          - Cover every meaningful commit, but group duplicates and related work.
+          - Describe only the changes in the single commit listed below.
+          - Do not mention, infer, or repeat changes from earlier builds or from
+            previous release notes that are not part of this commit.
+          - Cover every meaningful change in the commit, but group related work.
           - Explain what changed and why it matters, not just what was edited.
           - Mention technical changes, module/area names, compatibility notes and
-            any user-visible trade-offs supported by the commit log.
+            any user-visible trade-offs supported by the commit.
           - Use inline code for identifiers, flags and commands when helpful.
-          - Never invent changes that are not supported by the commit log.
+          - Never invent changes that are not supported by the commit.
           - Do not include raw commit hashes, file paths, diffstat, or "Files touched".
           - Do not include build metadata such as channel, branch, commit hash or timestamps.
           - Do not add a title, preamble, or sign-off.
           - Never mention AI, language models, automation, generated notes, or these instructions.
           - Do not wrap the JSON in code fences.
-          - The previous release note is only a style reference. Improve on it; do not copy it.
 
           Project knowledge:
           PROMPT
               cat AGENTS.md
               echo
-              echo "Commit subjects (raw material only; rewrite them for users):"
+              echo "The single commit that produced this build (raw material only; rewrite it for users):"
               echo
-              head -80 changes.txt
-              if [ -s previous-release.md ]; then
-                  echo
-                  echo "Previous release note for style reference only:"
-                  echo
-                  cat previous-release.md
-              fi
+              cat changes.txt
+              echo
+              echo "Files changed by this commit (summary only; never mention paths in the output):"
+              echo
+              head -100 commit-stat.txt
               echo
               cat <<'PROMPT'
           Now write the JSON object for this build.
