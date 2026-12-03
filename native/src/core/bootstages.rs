@@ -32,13 +32,13 @@ use std::sync::atomic::Ordering;
 // script execution, and Zygisk initialisation.
 
 bitflags! {
-    /// Tracks the current boot stage and whether safe mode is active.
+    /// Tracks which boot stages have completed and whether post-fs-data failed.
     #[derive(Default)]
     pub struct BootState : u32 {
         const PostFsDataDone = 1 << 0;
         const LateStartDone = 1 << 1;
         const BootComplete = 1 << 2;
-        const SafeMode = 1 << 3;
+        const BootError = 1 << 3;
     }
 }
 
@@ -128,7 +128,7 @@ impl MagiskD {
     ///
     /// Sets up the Magisk environment, checks safe mode, executes
     /// `post-fs-data` scripts, loads modules, and initialises denylist.
-    /// Returns `true` if boot should be short-circuited (safe mode / error).
+    /// Returns `true` if boot should be short-circuited due to a fatal error.
     fn post_fs_data(&self) -> bool {
         setup_logfile();
         info!("** post-fs-data mode running");
@@ -160,11 +160,11 @@ impl MagiskD {
             || check_key_combo();
 
         if safe_mode {
-            info!("* Safe mode triggered");
-            // Disable all modules and zygisk so next boot will be clean
+            info!("* Safe mode triggered: disabling all modules");
+            // Safe mode must only disable modules. Zygisk, root access and
+            // every other configuration stay untouched, and boot continues
+            // normally so the device is still fully usable.
             disable_modules();
-            self.set_db_setting(DbEntryKey::ZygiskConfig, 0).log_ok();
-            return true;
         }
 
         exec_common_scripts(cstr!("post-fs-data"));
@@ -229,14 +229,15 @@ impl MagiskD {
             RequestCode::POST_FS_DATA => {
                 if check_data() && !state.contains(BootState::PostFsDataDone) {
                     if self.post_fs_data() {
-                        state.insert(BootState::SafeMode);
+                        state.insert(BootState::BootError);
                     }
                     state.insert(BootState::PostFsDataDone);
                 }
             }
             RequestCode::LATE_START => {
                 drop(client);
-                if state.contains(BootState::PostFsDataDone) && !state.contains(BootState::SafeMode)
+                if state.contains(BootState::PostFsDataDone)
+                    && !state.contains(BootState::BootError)
                 {
                     self.late_start();
                     state.insert(BootState::LateStartDone);
